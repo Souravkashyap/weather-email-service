@@ -1,0 +1,6 @@
+# Runtime. Exact versions, so every build is the same.
+requests==2.34.2
+matplotlib==3.11.2
+tzdata==2026.6   # the slim image has no system timezone database
+fastapi==0.165.2   # weather bot: web API
+uvicorn==0.55.0    # weather bot: web server

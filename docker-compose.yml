@@ -1,0 +1,171 @@
+# Everything runs locally. Ports are bound to 127.0.0.1 only.
+#   make up                              -> mailpit + scheduler; asks for the daily address
+#   docker compose run --rm job --to you@example.com  -> send one email now
+#   docker compose run --rm test         -> run the tests
+#   docker compose --profile notebooks up -d jupyter
+#   docker compose --profile bot up -d bot  -> the weather chat bot and its local model (make bot)
+name: avathon-weather
+
+# Settings are forwarded from your shell or from ./.env (compose reads it for
+# ${...} substitution). The defaults live in weather_app/config.py, so an empty
+# value here means "use the default".
+x-env: &env
+    OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+    WEATHER_LAT: ${WEATHER_LAT:-}
+    WEATHER_LON: ${WEATHER_LON:-}
+    LOCATION_NAME: ${LOCATION_NAME:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_STARTTLS: ${SMTP_STARTTLS:-}
+    SEND_TIME: ${SEND_TIME:-}
+    TIMEZONE: ${TIMEZONE:-}
+    CATCHUP_HOURS: ${CATCHUP_HOURS:-}
+    STATE_DIR: /data
+
+x-app: &app
+  build: .
+  image: avathon-weather:latest
+  environment: *env
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"   # web inbox; SMTP (1025) is only reachable inside the compose network
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  scheduler:
+    <<: *app
+    environment:
+      <<: *env
+      DAILY_TO: ${DAILY_TO:-}   # set by `make up`, which asks; empty = no daily email
+    init: true                  # so `docker stop` is quick (Python alone as PID 1 ignores SIGTERM)
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    volumes:
+      - state:/data
+    healthcheck:
+      test: ["CMD", "python", "-m", "weather_app.scheduler", "--healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # One-off: `docker compose run --rm job --lat 12.97 --lon 77.59 --to me@example.com`
+  job:
+    <<: *app
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "weather_app.job"]
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  # One-off: `docker compose run --rm test`
+  test:
+    <<: *app
+    profiles: ["tools"]
+    entrypoint: ["python", "-m", "pytest"]
+
+  # Not started by `up`: `docker compose --profile notebooks up -d jupyter`
+  jupyter:
+    <<: *app
+    profiles: ["notebooks"]
+    command:
+      - jupyter
+      - lab
+      - --ip=0.0.0.0
+      - --port=8888
+      - --no-browser
+      - --ServerApp.root_dir=/app
+      - --ServerApp.default_url=/lab/tree/notebooks
+    environment:
+      <<: *env
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-weather}
+    ports:
+      - "127.0.0.1:8890:8888"
+    volumes:
+      - .:/app                  # notebooks/ saves to the host; edits to weather_app/ show up at once
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
+  # ---- Weather bot (profile "bot", not started by `up`): `make bot` ----------
+  # A local model server. Not published to the host: only the bot, on the compose
+  # network, can reach it. The model files live in the ollama-models volume.
+  ollama:
+    image: ollama/ollama:0.40.23
+    profiles: ["bot"]
+    init: true
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"         # one request at a time: the CPU is shared
+      OLLAMA_MAX_LOADED_MODELS: "1"    # one model in memory
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_CONTEXT_LENGTH: "2048"    # a small context keeps memory low
+    volumes:
+      - ollama-models:/root/.ollama
+    mem_limit: 3g                      # Docker Desktop here has 4 GB in total
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  # Downloads the model the first time, then does nothing (it exits at once when
+  # the model is already in the volume).
+  ollama-pull:
+    image: ollama/ollama:0.40.23
+    profiles: ["bot"]
+    entrypoint: ["sh", "-c", 'ollama show "$$BOT_MODEL" >/dev/null 2>&1 || ollama pull "$$BOT_MODEL"']
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      BOT_MODEL: ${BOT_MODEL:-granite4.1:3b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  # The chat page and JSON API on http://localhost:8891. It gets only what it needs:
+  # no SMTP settings, because it never sends email.
+  bot:
+    build: .
+    image: avathon-weather:latest
+    profiles: ["bot"]
+    init: true
+    command: ["uvicorn", "weather_bot.app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}   # optional; without it the bot uses Open-Meteo
+      BOT_MODEL: ${BOT_MODEL:-granite4.1:3b}
+      BOT_LLM_TIMEOUT: ${BOT_LLM_TIMEOUT:-}
+      BOT_CACHE_MINUTES: ${BOT_CACHE_MINUTES:-}
+      OLLAMA_URL: http://ollama:11434
+    ports:
+      - "127.0.0.1:8891:8000"
+    depends_on:
+      ollama:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+volumes:
+  state:
+  ollama-models:

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 520" width="800" height="520" font-family="Arial, Helvetica, sans-serif" font-size="14">
+  <title>Weather email service: local Docker architecture</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+  <rect width="800" height="520" fill="#ffffff"/>
+
+  <!-- Scheduler container -->
+  <rect x="270" y="16" width="300" height="58" rx="6" fill="#eaf2fb" stroke="#2b5d94" stroke-width="1.5"/>
+  <text x="420" y="40" text-anchor="middle" font-weight="bold" fill="#1a3a5c">Scheduler container</text>
+  <text x="420" y="60" text-anchor="middle" fill="#222222">daily loop, SEND_TIME in TIMEZONE</text>
+
+  <!-- State volume -->
+  <rect x="620" y="16" width="160" height="58" rx="6" fill="#f4f4f4" stroke="#666666" stroke-width="1.5"/>
+  <text x="700" y="40" text-anchor="middle" font-weight="bold" fill="#222222">State volume</text>
+  <text x="700" y="60" text-anchor="middle" fill="#222222">last_sent, heartbeat</text>
+  <line x1="570" y1="45" x2="618" y2="45" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+
+  <!-- Scheduler -> job -->
+  <line x1="420" y1="74" x2="420" y2="108" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="432" y="96" fill="#222222">calls the job</text>
+
+  <!-- App container -->
+  <rect x="270" y="110" width="300" height="270" rx="8" fill="#ffffff" stroke="#2b5d94" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="285" y="132" font-weight="bold" fill="#1a3a5c">weather_app job (same image)</text>
+
+  <rect x="290" y="150" width="260" height="58" rx="6" fill="#eef7ee" stroke="#3a7d3a" stroke-width="1.5"/>
+  <text x="420" y="173" text-anchor="middle" font-weight="bold" fill="#1f4d1f">1. Fetch</text>
+  <text x="420" y="193" text-anchor="middle" fill="#222222">weather.py, one data model</text>
+
+  <rect x="290" y="236" width="260" height="58" rx="6" fill="#eef7ee" stroke="#3a7d3a" stroke-width="1.5"/>
+  <text x="420" y="259" text-anchor="middle" font-weight="bold" fill="#1f4d1f">2. Render</text>
+  <text x="420" y="279" text-anchor="middle" fill="#222222">charts.py, report.py: HTML + 3 PNGs</text>
+
+  <rect x="290" y="322" width="260" height="46" rx="6" fill="#eef7ee" stroke="#3a7d3a" stroke-width="1.5"/>
+  <text x="420" y="342" text-anchor="middle" font-weight="bold" fill="#1f4d1f">3. Send</text>
+  <text x="420" y="360" text-anchor="middle" fill="#222222">emailer.py, SMTP</text>
+
+  <line x1="420" y1="208" x2="420" y2="234" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="420" y1="294" x2="420" y2="320" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Weather APIs -->
+  <rect x="20" y="136" width="170" height="86" rx="6" fill="#fff6e5" stroke="#b9822a" stroke-width="1.5"/>
+  <text x="105" y="160" text-anchor="middle" font-weight="bold" fill="#6b4a10">Weather APIs</text>
+  <text x="105" y="181" text-anchor="middle" fill="#222222">Open-Meteo (no key)</text>
+  <text x="105" y="201" text-anchor="middle" fill="#222222">OpenWeather (key)</text>
+  <line x1="190" y1="179" x2="288" y2="179" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="239" y="170" text-anchor="middle" fill="#222222">HTTPS</text>
+
+  <!-- SMTP -->
+  <rect x="640" y="292" width="140" height="86" rx="6" fill="#fff6e5" stroke="#b9822a" stroke-width="1.5"/>
+  <text x="710" y="316" text-anchor="middle" font-weight="bold" fill="#6b4a10">SMTP server</text>
+  <text x="710" y="337" text-anchor="middle" fill="#222222">Mailpit (local)</text>
+  <text x="710" y="357" text-anchor="middle" fill="#222222">or Gmail, port 587</text>
+  <line x1="550" y1="345" x2="638" y2="345" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="594" y="336" text-anchor="middle" fill="#222222">SMTP</text>
+
+  <!-- Recipient -->
+  <rect x="640" y="436" width="140" height="58" rx="6" fill="#f4f4f4" stroke="#666666" stroke-width="1.5"/>
+  <text x="710" y="460" text-anchor="middle" font-weight="bold" fill="#222222">Recipient</text>
+  <text x="710" y="480" text-anchor="middle" fill="#222222">inbox</text>
+  <line x1="710" y1="378" x2="710" y2="434" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- Notebooks -->
+  <rect x="270" y="436" width="300" height="58" rx="6" fill="#eaf2fb" stroke="#2b5d94" stroke-width="1.5"/>
+  <text x="420" y="460" text-anchor="middle" font-weight="bold" fill="#1a3a5c">Notebooks 1 to 3 (JupyterLab)</text>
+  <text x="420" y="480" text-anchor="middle" fill="#222222">import the same package</text>
+  <line x1="420" y1="436" x2="420" y2="382" stroke="#333333" stroke-width="1.5" marker-end="url(#arrow)"/>
+</svg>
